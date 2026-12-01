@@ -12,14 +12,25 @@ import (
 	"sysprofiler/report"
 )
 
+var outputDirFlag string
+
 func main() {
-	pdfPath := flag.String("pdf", "", "write a PDF report to this path")
-	jsonPath := flag.String("json", "", "write a JSON report to this path")
-	quiet := flag.Bool("quiet", false, "suppress CLI status output")
+	var pdfPath, jsonPath string
+	var quiet bool
+	flag.StringVar(&pdfPath, "pdf", "", "write a PDF report (a filename or directory; empty uses a generated filename)")
+	flag.StringVar(&jsonPath, "json", "", "write a JSON report (a filename or directory; empty uses a generated filename)")
+	flag.StringVar(&outputDirFlag, "output-dir", "", "directory for relative report paths (default: current working directory)")
+	flag.BoolVar(&quiet, "quiet", false, "suppress CLI status output")
 	flag.Parse()
 
-	if *pdfPath == "" && *jsonPath == "" {
-		col := collector.NewPlatformCollector()
+	var wantsPDF, wantsJSON bool
+	flag.Visit(func(f *flag.Flag) {
+		wantsPDF = wantsPDF || f.Name == "pdf"
+		wantsJSON = wantsJSON || f.Name == "json"
+	})
+
+	col := collector.NewPlatformCollector()
+	if !wantsPDF && !wantsJSON {
 		if err := runGUI(col); err != nil {
 			fmt.Fprintf(os.Stderr, "SystemProfiler UI failed: %v\n", err)
 			if fallbackErr := runWindowsFallback(col); fallbackErr != nil {
@@ -30,32 +41,35 @@ func main() {
 		return
 	}
 
-	col := collector.NewPlatformCollector()
 	specs, err := col.Collect()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "hardware collection failed: %v\n", err)
 		os.Exit(1)
 	}
 
+	baseDir, err := reportOutputDir(outputDirFlag)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+
 	var failures []error
-	if *pdfPath != "" {
-		out := resolvePDFPath(*pdfPath, specs)
+	if wantsPDF {
+		out := resolvePDFPath(pdfPath, baseDir, specs)
 		if err := report.GeneratePDFAt(specs, out); err != nil {
 			failures = append(failures, fmt.Errorf("PDF export failed: %w", err))
-		} else if !*quiet {
+		} else if !quiet {
 			fmt.Println(out)
 		}
 	}
-
-	if *jsonPath != "" {
-		out := resolveJSONPath(*jsonPath, specs)
+	if wantsJSON {
+		out := resolveJSONPath(jsonPath, baseDir, specs)
 		if err := report.ExportJSON(specs, out); err != nil {
 			failures = append(failures, fmt.Errorf("JSON export failed: %w", err))
-		} else if !*quiet {
+		} else if !quiet {
 			fmt.Println(out)
 		}
 	}
-
 	if len(failures) > 0 {
 		for _, exportErr := range failures {
 			fmt.Fprintln(os.Stderr, exportErr)
@@ -64,21 +78,46 @@ func main() {
 	}
 }
 
-func resolvePDFPath(path string, specs *collector.SystemSpecs) string {
-	if path == "" {
-		path = report.GenerateFilename(specs.General.Model, specs.General.SerialNumber, time.Now())
+func reportOutputDir(configured string) (string, error) {
+	if configured == "" {
+		cwd, err := os.Getwd()
+		if err != nil {
+			return "", fmt.Errorf("get current working directory: %w", err)
+		}
+		configured = cwd
 	}
-	if filepath.Ext(path) == "" {
-		path = filepath.Join(path, report.GenerateFilename(specs.General.Model, specs.General.SerialNumber, time.Now()))
+	abs, err := filepath.Abs(configured)
+	if err != nil {
+		return "", fmt.Errorf("resolve report output directory: %w", err)
 	}
-	return path
+	return abs, nil
 }
 
-func resolveJSONPath(path string, specs *collector.SystemSpecs) string {
-	if filepath.Ext(path) == "" {
-		return filepath.Join(path, report.Sanitize(specs.General.Model)+"-"+report.Sanitize(specs.General.SerialNumber)+".json")
+func resolvePDFPath(path, outputDir string, specs *collector.SystemSpecs) string {
+	if path == "" {
+		return filepath.Join(outputDir, report.GenerateFilename(specs.General.Model, specs.General.SerialNumber, time.Now()))
 	}
-	return path
+	if filepath.Ext(path) == "" {
+		return filepath.Join(resolvePath(path, outputDir), report.GenerateFilename(specs.General.Model, specs.General.SerialNumber, time.Now()))
+	}
+	return resolvePath(path, outputDir)
+}
+
+func resolveJSONPath(path, outputDir string, specs *collector.SystemSpecs) string {
+	if path == "" {
+		path = report.Sanitize(specs.General.Model) + " - " + report.Sanitize(specs.General.SerialNumber) + ".json"
+	}
+	if filepath.Ext(path) == "" {
+		path = filepath.Join(path, report.Sanitize(specs.General.Model)+" - "+report.Sanitize(specs.General.SerialNumber)+".json")
+	}
+	return resolvePath(path, outputDir)
+}
+
+func resolvePath(path, outputDir string) string {
+	if filepath.IsAbs(path) {
+		return filepath.Clean(path)
+	}
+	return filepath.Join(outputDir, path)
 }
 
 func runGUI(col collector.Collector) (err error) {

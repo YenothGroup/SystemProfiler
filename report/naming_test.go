@@ -11,12 +11,10 @@ import (
 
 func TestSanitize(t *testing.T) {
 	tests := []struct {
-		name  string
-		input string
-		want  string
+		name, input, want string
 	}{
 		{"normal", "Laptop Model", "Laptop Model"},
-		{"invalid characters", `Bad<>:"/\|?*Name`, "Bad__________Name"},
+		{"invalid characters", `Bad<>:"/\\|?*Name`, "Bad__________Name"},
 		{"empty", "   ", "Unknown"},
 	}
 	for _, tt := range tests {

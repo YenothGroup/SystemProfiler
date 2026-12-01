@@ -2,8 +2,11 @@ package report
 
 import (
 	"os"
+	"path/filepath"
 	"testing"
 	"time"
+
+	"sysprofiler/internal/collector"
 )
 
 func TestSanitize(t *testing.T) {
@@ -13,7 +16,7 @@ func TestSanitize(t *testing.T) {
 		want  string
 	}{
 		{"normal", "Laptop Model", "Laptop Model"},
-		{"invalid characters", `Bad<>:"/\\|?*Name`, "Bad____________Name"},
+		{"invalid characters", `Bad<>:"/\|?*Name`, "Bad__________Name"},
 		{"empty", "   ", "Unknown"},
 	}
 	for _, tt := range tests {
@@ -26,7 +29,7 @@ func TestSanitize(t *testing.T) {
 }
 
 func TestGenerateFilename(t *testing.T) {
-	tm := time.Date(2026, 12, 1, 14, 05, 09, 0, time.UTC)
+	tm := time.Date(2026, 12, 1, 14, 5, 9, 0, time.UTC)
 	got := GenerateFilename("My: Laptop", "", tm)
 	want := "My_ Laptop - Unknown - 2026-12-01_14-05-09.pdf"
 	if got != want {

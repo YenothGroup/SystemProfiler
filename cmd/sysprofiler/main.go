@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"runtime"
+	"time"
 
 	"sysprofiler/internal/collector"
 	"sysprofiler/internal/ui"
@@ -19,10 +19,12 @@ func main() {
 	flag.Parse()
 
 	if *pdfPath == "" && *jsonPath == "" {
-		if err := runGUI(); err != nil {
+		col := collector.NewPlatformCollector()
+		if err := runGUI(col); err != nil {
 			fmt.Fprintf(os.Stderr, "SystemProfiler UI failed: %v\n", err)
-			if fallbackErr := runWindowsFallback(collector.NewPlatformCollector()); fallbackErr != nil {
+			if fallbackErr := runWindowsFallback(col); fallbackErr != nil {
 				fmt.Fprintf(os.Stderr, "Windows fallback failed: %v\n", fallbackErr)
+				os.Exit(1)
 			}
 		}
 		return
@@ -37,26 +39,16 @@ func main() {
 
 	var failures []error
 	if *pdfPath != "" {
-		out := *pdfPath
-		if out == "" || filepath.Ext(out) == "" {
-			out = report.GenerateFilename(specs.General.Model, specs.General.SerialNumber, specsTime())
-		}
-		if err := os.MkdirAll(filepath.Dir(out), 0755); err == nil {
-			if _, err := report.GeneratePDF(specs, filepath.Dir(out)); err != nil {
-				failures = append(failures, fmt.Errorf("PDF export failed: %w", err))
-			} else if !*quiet {
-				fmt.Println(out)
-			}
-		} else {
-			failures = append(failures, err)
+		out := resolvePDFPath(*pdfPath, specs)
+		if err := report.GeneratePDFAt(specs, out); err != nil {
+			failures = append(failures, fmt.Errorf("PDF export failed: %w", err))
+		} else if !*quiet {
+			fmt.Println(out)
 		}
 	}
 
 	if *jsonPath != "" {
-		out := *jsonPath
-		if filepath.Ext(out) == "" {
-			out = report.Sanitize(specs.General.Model) + "-" + report.Sanitize(specs.General.SerialNumber) + ".json"
-		}
+		out := resolveJSONPath(*jsonPath, specs)
 		if err := report.ExportJSON(specs, out); err != nil {
 			failures = append(failures, fmt.Errorf("JSON export failed: %w", err))
 		} else if !*quiet {
@@ -65,26 +57,36 @@ func main() {
 	}
 
 	if len(failures) > 0 {
-		for _, err := range failures {
-			fmt.Fprintln(os.Stderr, err)
+		for _, exportErr := range failures {
+			fmt.Fprintln(os.Stderr, exportErr)
 		}
 		os.Exit(1)
 	}
 }
 
-func runGUI() (err error) {
+func resolvePDFPath(path string, specs *collector.SystemSpecs) string {
+	if path == "" {
+		path = report.GenerateFilename(specs.General.Model, specs.General.SerialNumber, time.Now())
+	}
+	if filepath.Ext(path) == "" {
+		path = filepath.Join(path, report.GenerateFilename(specs.General.Model, specs.General.SerialNumber, time.Now()))
+	}
+	return path
+}
+
+func resolveJSONPath(path string, specs *collector.SystemSpecs) string {
+	if filepath.Ext(path) == "" {
+		return filepath.Join(path, report.Sanitize(specs.General.Model)+"-"+report.Sanitize(specs.General.SerialNumber)+".json")
+	}
+	return path
+}
+
+func runGUI(col collector.Collector) (err error) {
 	defer func() {
 		if recovered := recover(); recovered != nil {
 			err = fmt.Errorf("panic while starting UI: %v", recovered)
 		}
 	}()
-	ui.RunApp(collector.NewPlatformCollector())
+	ui.RunApp(col)
 	return nil
 }
-
-func specsTime() (t interface{ }) { return nil }
-
-// runWindowsFallback and runWindowsFallbackAvailable are supplied in platform files.
-var runWindowsFallback = func(collector.Collector) error { return nil }
-
-var _ = runtime.GOOS

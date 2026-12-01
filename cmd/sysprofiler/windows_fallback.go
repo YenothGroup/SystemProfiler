@@ -4,10 +4,10 @@ package main
 
 import (
 	"fmt"
-	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"time"
 
 	"sysprofiler/internal/collector"
 	"sysprofiler/report"
@@ -45,5 +45,3 @@ func openWindowsFile(path string) error {
 }
 
 var timeNow = func() time.Time { return time.Now() }
-
-var _ = os.Getenv

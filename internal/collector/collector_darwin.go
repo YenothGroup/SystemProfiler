@@ -12,7 +12,6 @@ import (
 	"syscall"
 
 	"github.com/shirou/gopsutil/v3/cpu"
-	"github.com/shirou/gopsutil/v3/disk"
 	"github.com/shirou/gopsutil/v3/host"
 	"github.com/shirou/gopsutil/v3/mem"
 	"github.com/shirou/gopsutil/v3/net"
@@ -102,9 +101,10 @@ func (d *DarwinCollector) Collect() (*SystemSpecs, error) {
 		specs.Memory.UsedPercentage = vMem.UsedPercent
 	}
 
-	// 5. Single Batched system_profiler Call (Hardware, GPUs, Battery, Wi-Fi)
+	// 5. Single Batched system_profiler Call (Hardware, GPUs, Battery, Wi-Fi, Storage)
 	wifiInterfaces := make(map[string]bool)
-	cmd := exec.Command("system_profiler", "SPHardwareDataType", "SPDisplaysDataType", "SPPowerDataType", "SPAirPortDataType", "-json")
+	var nvmeControllers, sataControllers []darwinSPDriveController
+	cmd := exec.Command("system_profiler", "SPHardwareDataType", "SPDisplaysDataType", "SPPowerDataType", "SPAirPortDataType", "SPNVMeDataType", "SPSerialATADataType", "-json")
 	if out, err := cmd.Output(); err == nil {
 		var spData struct {
 			SPHardwareDataType []struct {
@@ -135,9 +135,13 @@ func (d *DarwinCollector) Collect() (*SystemSpecs, error) {
 					MACAddress string `json:"spairport_mac_address"`
 				} `json:"spairport_airport_interfaces"`
 			} `json:"SPAirPortDataType"`
+			SPNVMeDataType      []darwinSPDriveController `json:"SPNVMeDataType"`
+			SPSerialATADataType []darwinSPDriveController `json:"SPSerialATADataType"`
 		}
 
 		if json.Unmarshal(out, &spData) == nil {
+			nvmeControllers = spData.SPNVMeDataType
+			sataControllers = spData.SPSerialATADataType
 			// Hardware fallback for Apple Silicon (chip_type) & Intel Macs (cpu_type + current_processor_speed)
 			if len(spData.SPHardwareDataType) > 0 {
 				hw := spData.SPHardwareDataType[0]
@@ -222,19 +226,8 @@ func (d *DarwinCollector) Collect() (*SystemSpecs, error) {
 		}
 	}
 
-	// 7. Storage Volumes
-	partitions, _ := disk.Partitions(false)
-	for _, p := range partitions {
-		u, err := disk.Usage(p.Mountpoint)
-		if err == nil && u.Total > 0 {
-			specs.StorageDevices = append(specs.StorageDevices, StorageDevice{
-				DeviceName: p.Device,
-				Model:      p.Fstype,
-				TotalBytes: u.Total,
-				FreeBytes:  u.Free,
-			})
-		}
-	}
+	// 7. Physical Storage Drives & SMART Health
+	specs.StorageDevices = collectDarwinStorage(nvmeControllers, sataControllers)
 
 	return specs, nil
 }

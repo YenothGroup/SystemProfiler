@@ -11,7 +11,6 @@ import (
 	"strings"
 
 	"github.com/shirou/gopsutil/v3/cpu"
-	"github.com/shirou/gopsutil/v3/disk"
 	"github.com/shirou/gopsutil/v3/host"
 	"github.com/shirou/gopsutil/v3/mem"
 	"github.com/shirou/gopsutil/v3/net"
@@ -163,19 +162,8 @@ func (l *LinuxCollector) Collect() (*SystemSpecs, error) {
 		})
 	}
 
-	// Disks
-	partitions, _ := disk.Partitions(false)
-	for _, p := range partitions {
-		u, err := disk.Usage(p.Mountpoint)
-		if err == nil && u.Total > 0 {
-			specs.StorageDevices = append(specs.StorageDevices, StorageDevice{
-				DeviceName: p.Device,
-				Model:      p.Fstype,
-				TotalBytes: u.Total,
-				FreeBytes:  u.Free,
-			})
-		}
-	}
+	// Physical Storage Drives & SMART Health
+	specs.StorageDevices = collectLinuxStorage()
 
 	return specs, nil
 }

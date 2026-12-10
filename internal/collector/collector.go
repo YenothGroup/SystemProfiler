@@ -88,11 +88,42 @@ type NetworkAdapter struct {
 	IsWireless  bool   `json:"is_wireless"`
 }
 
+const (
+	SMARTStatusHealthy     = "Healthy"
+	SMARTStatusWarning     = "Warning"
+	SMARTStatusFailed      = "Failed"
+	SMARTStatusUnsupported = "Unsupported"
+	SMARTStatusUnavailable = "Unavailable"
+)
+
+// SMARTStatus holds standardized storage drive SMART health and telemetry metrics.
+type SMARTStatus struct {
+	Supported          bool    `json:"supported"`
+	Available          bool    `json:"available"`
+	Passed             *bool   `json:"passed,omitempty"`
+	Status             string  `json:"status"`
+	HealthPercent      *int    `json:"health_percent,omitempty"`
+	TemperatureC       *int    `json:"temperature_c,omitempty"`
+	PowerOnHours       *uint64 `json:"power_on_hours,omitempty"`
+	PowerCycleCount    *uint64 `json:"power_cycle_count,omitempty"`
+	ReallocatedSectors *uint64 `json:"reallocated_sectors,omitempty"`
+	PendingSectors     *uint64 `json:"pending_sectors,omitempty"`
+	UncorrectableErrs  *uint64 `json:"uncorrectable_errors,omitempty"`
+	WearLevelPercent   *int    `json:"wear_level_percent,omitempty"`
+	CriticalWarning    string  `json:"critical_warning,omitempty"`
+	Source             string  `json:"source,omitempty"`
+	Error              string  `json:"error,omitempty"`
+}
+
 type StorageDevice struct {
-	DeviceName string `json:"device_name"`
-	Model      string `json:"model"`
-	TotalBytes uint64 `json:"total_bytes"`
-	FreeBytes  uint64 `json:"free_bytes"`
+	DeviceName   string      `json:"device_name"`
+	Model        string      `json:"model"`
+	SerialNumber string      `json:"serial_number,omitempty"`
+	Interface    string      `json:"interface,omitempty"`
+	MediaType    string      `json:"media_type,omitempty"`
+	TotalBytes   uint64      `json:"total_bytes"`
+	FreeBytes    uint64      `json:"free_bytes"`
+	SMART        SMARTStatus `json:"smart"`
 }
 
 type Collector interface {

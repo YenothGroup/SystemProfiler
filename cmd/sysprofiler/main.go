@@ -3,6 +3,7 @@ package main
 import (
 	"flag"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"time"
@@ -17,6 +18,7 @@ var outputDirFlag string
 func main() {
 	pdfPath := flag.String("pdf", "", "write a PDF report to a file or directory")
 	jsonPath := flag.String("json", "", "write a JSON report to a file or directory")
+	smartCheck := flag.Bool("smart", false, "print storage drive SMART health summary to stdout")
 	quiet := flag.Bool("quiet", false, "suppress CLI status output")
 	flag.StringVar(&outputDirFlag, "output-dir", "", "report output directory (default: current working directory)")
 	flag.Parse()
@@ -25,7 +27,7 @@ func main() {
 	pdfRequested := flagWasSet("pdf")
 	jsonRequested := flagWasSet("json")
 
-	if !pdfRequested && !jsonRequested {
+	if !pdfRequested && !jsonRequested && !*smartCheck {
 		if err := runGUI(col); err != nil {
 			fmt.Fprintf(os.Stderr, "SystemProfiler UI failed: %v\n", err)
 			if fallbackErr := runWindowsFallback(col); fallbackErr != nil {
@@ -40,6 +42,14 @@ func main() {
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "hardware collection failed: %v\n", err)
 		os.Exit(1)
+	}
+
+	if *smartCheck {
+		printSMARTSummary(specs.StorageDevices)
+	}
+
+	if !pdfRequested && !jsonRequested {
+		return
 	}
 
 	baseDir, err := reportOutputDir(outputDirFlag)
@@ -70,6 +80,29 @@ func main() {
 			fmt.Fprintln(os.Stderr, exportErr)
 		}
 		os.Exit(1)
+	}
+}
+
+func printSMARTSummary(devices []collector.StorageDevice) {
+	writeSMARTSummary(os.Stdout, devices)
+}
+
+func writeSMARTSummary(w io.Writer, devices []collector.StorageDevice) {
+	if len(devices) == 0 {
+		fmt.Fprintln(w, "No physical storage drives detected.")
+		return
+	}
+	for _, d := range devices {
+		sizeGB := float64(d.TotalBytes) / 1e9
+		fmt.Fprintf(w, "%s (%.1f GB)\n", d.FormatDisplayName(), sizeGB)
+		if d.DeviceName != "" {
+			if d.SerialNumber != "" {
+				fmt.Fprintf(w, "  Device: %s  |  Serial: %s\n", d.DeviceName, d.SerialNumber)
+			} else {
+				fmt.Fprintf(w, "  Device: %s\n", d.DeviceName)
+			}
+		}
+		fmt.Fprintf(w, "  SMART:  %s\n", d.SMART.FormatSummary())
 	}
 }
 

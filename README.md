@@ -27,7 +27,7 @@
 - **Comprehensive Hardware Inspection:**
   - **System & Motherboard:** Manufacturer, model, serial number, BIOS/UEFI version, and uptime.
   - **CPU & Memory:** Processor architecture, core/thread counts, clock speeds, total RAM, and populated DIMM slot details.
-  - **Storage & SMART Health:** Drive models, interfaces (NVMe/SATA/USB), capacities, partition layouts, and basic health indicators.
+  - **Storage & SMART Health:** Drive models, serial numbers, interfaces (NVMe/SATA/SAS/USB), media types (NVMe SSD/SSD/HDD), capacities, and cross-platform SMART diagnostics (health status, temperature, remaining life/wear %, power-on hours, reallocated/pending/uncorrectable sectors, and critical warnings) via native OS APIs (Linux NVMe ioctl/SG_IO/sysfs, Windows WMI Storage Reliability & SMART classes, macOS `system_profiler`/`diskutil`) with automatic `smartctl` enrichment when available.
   - **Graphics & Display:** Dedicated and integrated GPU identifiers, VRAM allocation, and active display resolutions.
   - **Battery Diagnostics:** Design capacity vs. full charge capacity, cycle count, and calculated wear level percentage (laptops/tablets).
   - **Network & OS:** Active network adapters, MAC/IP assignments, OS build version, and architecture.
@@ -46,6 +46,20 @@
    - **Linux:** `SystemProfiler-linux-amd64`
    - **macOS:** `SystemProfiler-darwin-universal`
 3. Launch the binary directly (on Linux/macOS, run `chmod +x SystemProfiler-*` first).
+
+### CLI & Headless Usage
+
+Run directly from a terminal without launching the GUI:
+
+```bash
+# Print a storage drive SMART health summary
+./SysProfiler --smart
+
+# Export PDF and JSON diagnostic reports (both include SMART health telemetry)
+./SysProfiler --pdf --json --output-dir ./reports
+```
+
+> **Note:** On Linux and Windows, running with elevated privileges (`sudo` / Run as Administrator) enables full low-level SMART telemetry (temperature, wear level, power-on hours, and bad sector counters). Without elevation, SystemProfiler gracefully falls back to basic OS health status and unprivileged sensors.
 
 ### Building from Source
 

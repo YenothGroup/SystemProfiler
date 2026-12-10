@@ -223,20 +223,42 @@ func buildSpecCards(specs *collector.SystemSpecs) []fyne.CanvasObject {
 	}
 	objs = append(objs, widget.NewCard("Network Controllers", "Installed Physical Network Interfaces", netBox))
 
-	// --- Section 6: Physical Storage Drives ---
+	// --- Section 6: Physical Storage Drives & SMART Health ---
 	diskBox := container.NewVBox()
 	if len(specs.StorageDevices) == 0 {
 		diskBox.Add(widget.NewLabel("No physical storage drives detected."))
 	} else {
-		for _, d := range specs.StorageDevices {
-			rowItem := container.NewHBox(
-				widget.NewLabelWithStyle("• "+d.Model, fyne.TextAlignLeading, fyne.TextStyle{Bold: true}),
+		for i, d := range specs.StorageDevices {
+			header := container.NewHBox(
+				widget.NewLabelWithStyle(d.FormatDisplayName(), fyne.TextAlignLeading, fyne.TextStyle{Bold: true}),
 				widget.NewLabel(fmt.Sprintf("(%.2f GB)", float64(d.TotalBytes)/1e9)),
 			)
-			diskBox.Add(rowItem)
+			driveItem := container.NewVBox(header)
+
+			var metaParts []string
+			if d.DeviceName != "" {
+				metaParts = append(metaParts, "Device: "+d.DeviceName)
+			}
+			if d.SerialNumber != "" {
+				metaParts = append(metaParts, "Serial: "+d.SerialNumber)
+			}
+			if len(metaParts) > 0 {
+				metaLbl := widget.NewLabel(strings.Join(metaParts, "   •   "))
+				metaLbl.Wrapping = fyne.TextWrapWord
+				driveItem.Add(metaLbl)
+			}
+
+			smartLbl := widget.NewLabel("SMART Health: " + d.SMART.FormatSummary())
+			smartLbl.Wrapping = fyne.TextWrapWord
+			driveItem.Add(smartLbl)
+
+			diskBox.Add(driveItem)
+			if i < len(specs.StorageDevices)-1 {
+				diskBox.Add(widget.NewSeparator())
+			}
 		}
 	}
-	objs = append(objs, widget.NewCard("Storage Drives", "Internal Solid State & Hard Drives", diskBox))
+	objs = append(objs, widget.NewCard("Storage Drives & SMART Health", "Physical Drives, Interfaces & SMART Diagnostics", diskBox))
 
 	return objs
 }

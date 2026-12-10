@@ -65,14 +65,6 @@ type win32_NetworkAdapter struct {
 	NetConnectionID string
 }
 
-type win32_DiskDrive struct {
-	Model         string
-	InterfaceType string
-	MediaType     string
-	Size          uint64
-	DeviceID      string
-}
-
 // Battery WMI structs from root\WMI
 type batteryFullChargedCapacity struct {
 	FullChargedCapacity uint32
@@ -251,21 +243,8 @@ func (w *WindowsCollector) Collect() (*SystemSpecs, error) {
 		}
 	}
 
-	// 10. Physical Storage Drives (Win32_DiskDrive)
-	var disks []win32_DiskDrive
-	if err := wmi.Query("SELECT Model, InterfaceType, MediaType, Size, DeviceID FROM Win32_DiskDrive", &disks); err == nil {
-		for _, d := range disks {
-			bus := d.InterfaceType
-			if bus == "" {
-				bus = "Fixed Disk"
-			}
-			specs.StorageDevices = append(specs.StorageDevices, StorageDevice{
-				DeviceName: d.DeviceID,
-				Model:      fmt.Sprintf("%s [%s]", strings.TrimSpace(d.Model), bus),
-				TotalBytes: d.Size,
-			})
-		}
-	}
+	// 10. Physical Storage Drives & SMART Health
+	specs.StorageDevices = collectWindowsStorage()
 
 	return specs, nil
 }

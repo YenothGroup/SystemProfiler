@@ -22,6 +22,8 @@ import (
 var (
 	bannerColor  = &props.Color{Red: 30, Green: 41, Blue: 59}
 	accentColor  = &props.Color{Red: 15, Green: 118, Blue: 110}
+	warningColor = &props.Color{Red: 180, Green: 83, Blue: 9}
+	dangerColor  = &props.Color{Red: 185, Green: 28, Blue: 28}
 	sectionColor = &props.Color{Red: 241, Green: 245, Blue: 249}
 	zebraColor   = &props.Color{Red: 248, Green: 250, Blue: 252}
 	labelColor   = &props.Color{Red: 71, Green: 85, Blue: 105}
@@ -136,18 +138,46 @@ func GeneratePDF(specs *collector.SystemSpecs, outputDir string) (string, error)
 	}
 	m.AddRows(row.New(4))
 
-	// --- 7. Storage Hardware ---
-	addSectionHeader("6. INSTALLED PHYSICAL STORAGE DRIVES")
+	// --- 7. Storage Hardware & SMART Health ---
+	addSectionHeader("6. INSTALLED PHYSICAL STORAGE DRIVES & SMART HEALTH")
 	if len(specs.StorageDevices) == 0 {
 		addSpecRow("Storage Hardware", "No physical storage drives detected", false)
 	} else {
 		for i, diskItem := range specs.StorageDevices {
 			sizeGB := float64(diskItem.TotalBytes) / 1e9
-			r := row.New(5).Add(col.New(8).Add(text.New(diskItem.Model, props.Text{Style: fontstyle.Bold, Size: 8, Color: valueColor})), col.New(4).Add(text.New(fmt.Sprintf("%.1f GB", sizeGB), props.Text{Size: 8, Align: align.Right, Color: accentColor})))
+			smartStatus := diskItem.SMART.Status
+			if smartStatus == "" {
+				smartStatus = collector.SMARTStatusUnavailable
+			}
+			r := row.New(5).Add(
+				col.New(6).Add(text.New(diskItem.FormatDisplayName(), props.Text{Style: fontstyle.Bold, Size: 8, Color: valueColor})),
+				col.New(3).Add(text.New("SMART: "+smartStatus, props.Text{Style: fontstyle.Bold, Size: 8, Color: smartStatusColor(smartStatus)})),
+				col.New(3).Add(text.New(fmt.Sprintf("%.1f GB", sizeGB), props.Text{Size: 8, Align: align.Right, Color: accentColor})),
+			)
 			if i%2 != 0 {
 				r.WithStyle(&props.Cell{BackgroundColor: zebraColor})
 			}
 			m.AddRows(r)
+
+			var details []string
+			if diskItem.DeviceName != "" {
+				details = append(details, "Device: "+diskItem.DeviceName)
+			}
+			if diskItem.SerialNumber != "" {
+				details = append(details, "S/N: "+diskItem.SerialNumber)
+			}
+			if metrics := diskItem.SMART.FormatMetrics(); metrics != "" {
+				details = append(details, metrics)
+			}
+			if len(details) > 0 {
+				dr := row.New(4.5).Add(
+					col.New(12).Add(text.New(strings.Join(details, "  |  "), props.Text{Size: 7, Color: labelColor})),
+				)
+				if i%2 != 0 {
+					dr.WithStyle(&props.Cell{BackgroundColor: zebraColor})
+				}
+				m.AddRows(dr)
+			}
 		}
 	}
 
@@ -172,4 +202,17 @@ func GeneratePDF(specs *collector.SystemSpecs, outputDir string) (string, error)
 		return "", fmt.Errorf("failed saving PDF to %s: %w", targetPath, err)
 	}
 	return targetPath, nil
+}
+
+func smartStatusColor(status string) *props.Color {
+	switch status {
+	case collector.SMARTStatusHealthy:
+		return accentColor
+	case collector.SMARTStatusWarning:
+		return warningColor
+	case collector.SMARTStatusFailed:
+		return dangerColor
+	default:
+		return labelColor
+	}
 }
